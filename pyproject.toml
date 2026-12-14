@@ -5,7 +5,7 @@ requires = [
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "docassemble.FloridaHealthcareSurrogate"
+name = "docassemble.FloridaHealthCareSurrogate"
 version = "1.0.0"
 description = "This tool helps users name who may enter their Florida home and handle their belongings if they become incapacitated or die."
 readme = "README.md"

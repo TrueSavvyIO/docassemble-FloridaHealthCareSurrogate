@@ -1,5 +1,5 @@
 include README.md
-graft docassemble/FloridaHealthcareSurrogate/data
+graft docassemble/FloridaHealthCareSurrogate/data
 recursive-exclude * *.egg-info
 recursive-exclude .git *
 recursive-exclude venv *
