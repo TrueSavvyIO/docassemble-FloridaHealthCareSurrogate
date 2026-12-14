@@ -1,0 +1,667 @@
+---
+metadata:
+  title: Florida Health Care Surrogate Designation
+  short title: Health Care Surrogate
+  comment: This tool helps you create a legal document designating who can make medical decisions for you if you are unable to speak for yourself.
+---
+modules:
+  - docassemble.base.util
+---
+features:
+  navigation: True
+  progress bar: True
+  question back button: True
+  allow login: True
+---
+sections:
+  - welcome: Welcome
+  - introduction: Your Information
+  - primary_surrogate: Your Surrogate
+  - alternate_surrogate: Your Backup Surrogate
+  - exclusions: People You Keep Out
+  - records: Your Medical Records
+  - decisions: Decisions They Can Make
+  - effectiveness: When It Starts
+  - dnro: Do Not Resuscitate
+  - witnesses: Witnesses
+  - review: Review
+  - understanding: Ready to Sign
+  - final: Final Document
+---
+objects:
+  - user: Individual
+  - primary_surrogate: Individual
+  - alternate_surrogate: Individual
+  - excluded_persons: DAList.using(object_type=Individual, minimum_number=1)
+---
+code: |
+  def phone_number_is_valid(phone):
+    import re
+    digits = re.sub(r'\D', '', phone)
+    if len(digits) == 10:
+      return True
+    elif len(digits) == 11 and digits[0] == '1':
+      return True
+    else:
+      validation_error("Please enter a valid 10-digit phone number (e.g., 305-555-1234)")
+---
+code: |
+  def zipcode_is_valid(zipcode):
+    import re
+    if re.match(r'^\d{5}(-\d{4})?$', str(zipcode)):
+      return True
+    else:
+      validation_error("Please enter a valid 5-digit ZIP code (e.g., 33101)")
+---
+code: |
+  org_exit_urls = {
+    'CLS': {
+      'intake': 'https://www.legalaccessforall.org/gethelp/',
+      'home': 'https://www.legalaccessforall.org/',
+    },
+    'LASOCBA': {
+      'intake': 'https://www.legalaidocba.org/apply-for-legal-assistance/',
+      'home': 'https://www.legalaidocba.org',
+    },
+  }
+  default_exit_url = 'https://floridajustice4alltoolkit.com/'
+
+  referring_org = str(url_args.get('referringOrg', '')).strip().upper()
+  benefits_list = [b for b in str(url_args.get('benefitsReceived', '')).split(',') if b.strip()]
+  has_benefits = len(benefits_list) > 0
+
+  if referring_org in org_exit_urls:
+    completion_exit_url = org_exit_urls[referring_org]['intake'] if has_benefits else org_exit_urls[referring_org]['home']
+  else:
+    completion_exit_url = default_exit_url
+
+  if referring_org in org_exit_urls and has_benefits:
+    completion_exit_message = "When you're ready, select **Exit** below to apply for free legal help."
+  else:
+    completion_exit_message = "When you're ready, select **Exit** below to find more free legal resources."
+---
+mandatory: True
+code: |
+  welcome_done
+  if not user_logged_in():
+    welcome_reminder
+
+  florida_resident
+  if not florida_resident:
+    not_florida_resident_screen
+
+  user.name.first
+  user.address.county
+
+  primary_surrogate.name.first
+  primary_surrogate.address.address
+  primary_surrogate.phone_number
+
+  alternate_surrogate.name.first
+  alternate_surrogate.address.address
+  alternate_surrogate.phone_number
+
+  has_exclusions
+  if has_exclusions:
+    excluded_persons.there_are_any = True
+    excluded_persons.gather()
+    # Re-derive the old count variable from the gathered list length. The docx
+    # template still loops `{% for i in range(num_excluded) %}`, so num_excluded
+    # must be defined on EVERY path or the attachment render raises
+    # DAStrictUndefined TypeError. (Migrated from an ask_number field.)
+    num_excluded = len(excluded_persons)
+  else:
+    num_excluded = 0
+
+  records_general
+  if records_general:
+    records_portal
+    if records_portal:
+      records_portal_details
+
+  decisions_done
+
+  effectiveness_choice
+
+  dnro_permission
+
+  witness1_name
+  witness2_name
+
+  review_screen_done
+
+  understands_revocation
+  if not in_the_right_mind_set:
+    not_ready_exit_screen
+
+  completion_exit_url
+  final_screen
+---
+id: florida_resident
+question: |
+  Do you currently live in Florida?
+subquestion: |
+  **Note:** This form is for Florida residents. You should use it if Florida is your main home, and you have a Florida ID or driver's license.
+field: florida_resident
+buttons:
+  - No: False
+  - Yes: True
+---
+event: not_florida_resident_screen
+prevent going back: True
+question: |
+  We're sorry, this tool is only for Florida residents.
+subquestion: |
+  This tool creates a legal document specific to the state of Florida. If you do not live in Florida, this form may not be valid for your situation.
+
+  When you click "Exit" below, we'll direct you to a website where you can find legal services organizations where you live.
+buttons:
+  - Exit: exit
+    url: https://www.lsc.gov/grants/our-grantees
+  - Start over: restart
+---
+id: welcome
+section: welcome
+question: |
+  Florida Health Care Surrogate Designation
+subquestion: |
+  This tool helps you make a legal document that names who can make medical decisions for you if you become too sick to make them for yourself.
+
+  **It takes about 10-15 minutes to complete.**
+
+  % if user_logged_in():
+  You are signed in. Your answers will be **saved automatically** and you can return to finish at any time.
+  % else:
+  <div class="alert alert-info" role="alert">
+  <strong>Want to save your progress?</strong> <a href="${ url_of('register') }">Create a free account</a> or <a href="${ url_of('login') }">sign in</a> so you can come back and finish later.
+  </div>
+  % endif
+field: welcome_done
+buttons:
+  - "Get started": True
+---
+section: welcome
+question: |
+  Are you sure you don't want to create an account?
+subquestion: |
+  Are you sure you don't want to create a free account? An account will automatically save your progress so you can come back to this tool at any time.
+field: welcome_reminder
+buttons:
+  - "Continue without an account": True
+under: |
+  <a href="${ url_of('register') }">Create a free account</a> | <a href="${ url_of('login') }">Sign in to an existing account</a>
+---
+question: |
+  What is your full legal name?
+section: introduction
+fields:
+  - First Name: user.name.first
+  - Middle Name: user.name.middle
+    required: False
+  - Last Name: user.name.last
+---
+id: user_county
+question: |
+  What county in Florida do you live in?
+section: introduction
+fields:
+  - County: user.address.county
+    datatype: dropdown
+    choices:
+      - Alachua
+      - Baker
+      - Bay
+      - Bradford
+      - Brevard
+      - Broward
+      - Calhoun
+      - Charlotte
+      - Citrus
+      - Clay
+      - Collier
+      - Columbia
+      - DeSoto
+      - Dixie
+      - Duval
+      - Escambia
+      - Flagler
+      - Franklin
+      - Gadsden
+      - Gilchrist
+      - Glades
+      - Gulf
+      - Hamilton
+      - Hardee
+      - Hendry
+      - Hernando
+      - Highlands
+      - Hillsborough
+      - Holmes
+      - Indian River
+      - Jackson
+      - Jefferson
+      - Lafayette
+      - Lake
+      - Lee
+      - Leon
+      - Levy
+      - Liberty
+      - Madison
+      - Manatee
+      - Marion
+      - Martin
+      - Miami-Dade
+      - Monroe
+      - Nassau
+      - Okaloosa
+      - Okeechobee
+      - Orange
+      - Osceola
+      - Palm Beach
+      - Pasco
+      - Pinellas
+      - Polk
+      - Putnam
+      - St. Johns
+      - St. Lucie
+      - Santa Rosa
+      - Sarasota
+      - Seminole
+      - Sumter
+      - Suwannee
+      - Taylor
+      - Union
+      - Volusia
+      - Wakulla
+      - Walton
+      - Washington
+---
+section: primary_surrogate
+question: |
+  Who do you want to be your primary health care surrogate?
+subquestion: |
+  This is the first person you want to make medical decisions for you if you cannot speak for yourself. 
+  
+  Choose someone you trust deeply — someone who knows your values and will follow your wishes.
+fields:
+  - First Name: primary_surrogate.name.first
+  - Middle Name: primary_surrogate.name.middle
+    required: False
+  - Last Name: primary_surrogate.name.last
+  - Street Address: primary_surrogate.address.address
+  - City: primary_surrogate.address.city
+  - State: primary_surrogate.address.state
+    default: Florida
+  - Zip Code: primary_surrogate.address.zip
+    datatype: text
+    validate: |
+      lambda y: zipcode_is_valid(y)
+  - Phone Number: primary_surrogate.phone_number
+    datatype: text
+    validate: |
+      lambda y: phone_number_is_valid(y)
+---
+section: alternate_surrogate
+question: |
+  Who should be your backup (alternate) surrogate?
+subquestion: |
+  If **${ primary_surrogate.name.full() }** is not available, who is a backup person you trust to make these choices?
+  
+  This person will only be contacted if your first choice is unreachable or unable to help.
+fields:
+  - First Name: alternate_surrogate.name.first
+  - Middle Name: alternate_surrogate.name.middle
+    required: False
+  - Last Name: alternate_surrogate.name.last
+  - Street Address: alternate_surrogate.address.address
+  - City: alternate_surrogate.address.city
+  - State: alternate_surrogate.address.state
+    default: Florida
+  - Zip Code: alternate_surrogate.address.zip
+    datatype: text
+    validate: |
+      lambda y: zipcode_is_valid(y)
+  - Phone Number: alternate_surrogate.phone_number
+    datatype: text
+    validate: |
+      lambda y: phone_number_is_valid(y)
+---
+section: exclusions
+question: |
+  Is there anyone you specifically want to keep out of your medical decisions?
+subquestion: |
+  **Note:** Sometimes relatives try to make decisions for you, even if they haven't been involved in your life. Listing names here tells the people you trust exactly who to keep out.
+field: has_exclusions
+buttons:
+  - No: False
+  - Yes: True
+---
+section: exclusions
+question: |
+  Who do you want to keep out?
+subquestion: |
+  Add each person using the **"+ Add another"** button below. Please share their
+  name and how they are related to you. Knowing the relationship makes it clear to
+  the people you trust exactly who to keep out.
+fields:
+  - First Name: excluded_persons[i].name.first
+  - Middle Name: excluded_persons[i].name.middle
+    required: False
+  - Last Name: excluded_persons[i].name.last
+  - Relationship to you: excluded_persons[i].relationship
+    hint: e.g., brother, sister, cousin, ex-spouse
+list collect: True
+---
+section: records
+question: |
+  Do you want your surrogate to be able to see your medical records and talk to your doctors?
+subquestion: |
+  This includes past treatments, diagnoses, and medical bills. It helps your surrogate make the most informed choices for your care.
+field: records_general
+buttons:
+  - No: False
+  - Yes: True
+---
+section: records
+question: |
+  Do you want your surrogate to be able to log into your online patient portal?
+subquestion: |
+  A patient portal is a website or app (like MyChart or PatientLink) where you can see your medical information. Giving your surrogate access lets them check your results, appointments, and bills online without calling the office.
+field: records_portal
+buttons:
+  - No: False
+  - Yes: True
+---
+id: records_portal_details
+section: records
+question: |
+  What should your surrogate be allowed to do in your online patient portal?
+subquestion: |
+  Check everything that applies.
+fields:
+  - no label: records_portal_details
+    datatype: checkboxes
+    choices:
+      - Check lab results: check_labs
+      - Schedule or cancel appointments: manage_appointments
+      - View billing and payment information: view_billing
+    minlength: 1
+    validation messages:
+      minlength: |
+        Please select at least one option.
+---
+id: decisions
+section: decisions
+question: |
+  What decisions should your surrogates be allowed to make for you?
+subquestion: |
+  Choose **Yes** or **No** for each option below. These powers apply to **${ primary_surrogate.name.full() }** (and **${ alternate_surrogate.name.full() }** if they step in).
+fields:
+  - Say yes or no to surgeries and treatments (including machines that keep you alive): decisions_treatment
+    datatype: yesno
+  - Start or stop life-prolonging treatments (like ventilators or feeding tubes): decisions_life_prolonging
+    datatype: yesno
+  - Apply for government or insurance benefits (like Medicare or VA benefits) to pay for your care: decisions_benefits
+    datatype: yesno
+  - Admit you to a hospital, nursing home, or mental health facility: decisions_facility
+    datatype: yesno
+  - Hire a lawyer to protect your medical rights if needed: decisions_attorney
+    datatype: yesno
+field: decisions_done
+---
+section: effectiveness
+question: |
+  When should your surrogate be allowed to start making decisions for you?
+subquestion: |
+  You can choose to give them power immediately, or only if a doctor says you are unable to make choices.
+fields:
+  - no label: effectiveness_choice
+    datatype: radio
+    choices:
+      - Only after a doctor officially says I cannot make my own choices (Recommended): standard
+      - Right away, even while I am still able to speak — my own wishes always come first: immediate
+---
+section: dnro
+question: |
+  Do you give your surrogate permission to sign a "Do Not Resuscitate Order" (DNRO) for you?
+subquestion: |
+  A DNRO tells medical staff not to perform CPR if your heart stops. You only need to allow this if you don't already have a DNRO in place.
+
+  **Note:** Your surrogate can only sign this if two different doctors agree it is the right choice for your care.
+field: dnro_permission
+buttons:
+  - No: False
+  - Yes: True
+---
+section: witnesses
+question: |
+  Who will your two witnesses be?
+subquestion: |
+  Florida law requires two witnesses to sign this form. If you haven't chosen them yet, you can leave this blank and add their names by hand later.
+
+  **Note:** Witnesses **cannot** be:
+  - Your primary or alternate surrogate
+  - Related to you by blood, marriage, or adoption
+  - Entitled to any part of your estate
+  - Your doctor or an employee of your health care facility
+fields:
+  - First Witness Full Name: witness1_name
+    required: False
+  - Second Witness Full Name: witness2_name
+    required: False
+---
+id: review_screen
+prevent going back: True
+section: review
+question: |
+  Please review your choices
+subquestion: |
+  Review your answers below. Use an **Edit** button to change anything,
+  or press **Continue** if everything looks correct.
+review:
+  - note: |
+      ## Your Surrogates
+
+      ### Primary Surrogate
+      - **Name:** ${ primary_surrogate.name.full() }
+      - **Address:** ${ primary_surrogate.address.address }, ${ primary_surrogate.address.city }, ${ primary_surrogate.address.state } ${ primary_surrogate.address.zip }
+      - **Phone:** ${ primary_surrogate.phone_number }
+
+      ### Alternate Surrogate
+      - **Name:** ${ alternate_surrogate.name.full() }
+      - **Address:** ${ alternate_surrogate.address.address }, ${ alternate_surrogate.address.city }, ${ alternate_surrogate.address.state } ${ alternate_surrogate.address.zip }
+      - **Phone:** ${ alternate_surrogate.phone_number }
+  - note: |
+      ${ action_button_html(url_action('edit_surrogates'), label='Edit surrogates', color='secondary', size='sm') }
+  - note: |
+      ## People you keep out
+
+      % if has_exclusions:
+      % for person in excluded_persons:
+      - **${ person.name.full() }** (${ person.relationship })
+      % endfor
+      % else:
+      You chose not to list anyone to keep out.
+      % endif
+  - note: |
+      ${ action_button_html(url_action('edit_exclusions'), label='Edit people you keep out', color='secondary', size='sm') }
+  - note: |
+      ## Medical Records Access
+
+      - See medical records and talk to doctors: **${ "Yes" if records_general else "No" }**
+      % if records_general:
+      - Access online patient portal: **${ "Yes" if records_portal else "No" }**
+      % if records_portal:
+      % if records_portal_details.get('check_labs'):
+        - Check lab results
+      % endif
+      % if records_portal_details.get('manage_appointments'):
+        - Schedule or cancel appointments
+      % endif
+      % if records_portal_details.get('view_billing'):
+        - View billing and payment information
+      % endif
+      % endif
+      % endif
+  - note: |
+      ${ action_button_html(url_action('edit_records'), label='Edit medical records access', color='secondary', size='sm') }
+  - note: |
+      ## Decision-Making Power
+
+      - Treatment decisions: **${ "Yes" if decisions_treatment else "No" }**
+      - Life-prolonging treatment decisions: **${ "Yes" if decisions_life_prolonging else "No" }**
+      - Apply for benefits: **${ "Yes" if decisions_benefits else "No" }**
+      - Hospital/facility decisions: **${ "Yes" if decisions_facility else "No" }**
+      - Hire an attorney: **${ "Yes" if decisions_attorney else "No" }**
+  - note: |
+      ${ action_button_html(url_action('edit_decisions'), label='Edit decision-making power', color='secondary', size='sm') }
+  - note: |
+      ## Other Choices
+
+      ### When It Starts
+      % if effectiveness_choice == 'standard':
+      Only after a doctor says I cannot make my own choices.
+      % else:
+      Right away (my own wishes always come first).
+      % endif
+
+      ### DNRO Permission
+      ${ "Yes" if dnro_permission else "No" }
+  - note: |
+      ${ action_button_html(url_action('edit_other'), label='Edit other choices', color='secondary', size='sm') }
+continue button field: review_screen_done
+continue button label: "Yes, continue"
+---
+event: edit_surrogates
+code: |
+  invalidate('primary_surrogate.name.first')
+  invalidate('alternate_surrogate.name.first')
+---
+event: edit_exclusions
+code: |
+  # Re-ask the "People to Keep Out" section. For a list collect list,
+  # undefining .gathered alone is a silent no-op on an already-gathered,
+  # non-empty list: DAList.gather() recomputes minimum from minimum_number
+  # (default 0) and, with minimum == 0, skips the element re-seek loop and
+  # immediately re-sets gathered = True without rendering the screen. To
+  # actually re-open the add-another screen we (1) give the list
+  # minimum_number=1 (see objects:) and (2) set .there_is_another = True
+  # here so gather() seeks a new row. Do NOT undefine('...there_is_another')
+  # — no question defines it for a list collect list, so seeking it errors.
+  if has_exclusions:
+    undefine('excluded_persons.gathered')
+    excluded_persons.there_is_another = True
+  invalidate('has_exclusions')
+---
+event: edit_records
+code: |
+  # Invalidate from the innermost (most conditional) variable outward, only
+  # touching variables that were actually defined. Otherwise invalidating an
+  # never-asked variable like records_portal would be unsafe.
+  if records_general:
+    if records_portal:
+      invalidate('records_portal_details')
+    invalidate('records_portal')
+  invalidate('records_general')
+---
+event: edit_decisions
+code: |
+  invalidate('decisions_done')
+---
+event: edit_other
+code: |
+  invalidate('effectiveness_choice')
+  invalidate('dnro_permission')
+---
+section: understanding
+question: |
+  Do you understand that **${ primary_surrogate.name.full() }** will stay your health care surrogate until you decide to cancel or change it?
+subquestion: |
+  You can cancel your choice at any time. The best ways are to:
+
+  - **Write it down:** Sign and date a note saying you want to cancel.
+  - **Make a new form:** Fill out a new paper with a different name.
+
+  You can also destroy the paper or tell someone out loud, but **it is always safest to put your choice in writing so there is no confusion later.**
+field: understands_revocation
+buttons:
+  - "Yes, I understand": True
+---
+id: not_ready_exit
+section: understanding
+event: not_ready_exit_screen
+question: |
+  No problem — take all the time you need.
+subquestion: |
+  We understand this is an important decision and you may not be ready right now.
+
+  % if user_logged_in():
+  Your answers have been **saved**. You can come back and complete this tool whenever you are ready.
+  % else:
+  **Want to save your answers?** Create a free account before leaving so you can pick up where you left off.
+  % endif
+under: |
+  % if not user_logged_in():
+  <a href="${ url_of('register') }">Create a free account to save your progress</a>
+  % endif
+buttons:
+  - "Exit for now": exit
+    url: https://www.lsc.gov/grants/our-grantees
+  - "Start over": restart
+---
+id: in_the_right_mind_set
+section: understanding
+question: |
+  Signing this form is an important choice. Do you feel clear-headed and ready to make this decision today?
+subquestion: |
+  Before you sign, it's important that you feel ready. That means
+  understanding what this form does and feeling well enough today to
+  make this decision.
+  If you're feeling unsure, tired, or unwell, you don't have to
+  continue right now. You can take a break and come back when you're
+  ready.
+
+  - Choose **Yes** if you understand this form and feel ready to sign it today.
+  - Choose **No** if you'd like more time or aren't sure.
+field: in_the_right_mind_set
+buttons:
+  - No: False
+  - Yes: True
+---
+id: final_screen
+section: final
+progress: 100
+event: final_screen
+question: |
+  Here is your document.
+subquestion: |
+  You're done! Download your completed Health Care Surrogate Designation below.
+
+  ## Important Next Steps:
+
+  1. **Review** the form carefully before signing it
+  2. **Sign and date** this document in front of two (2) witnesses
+  3. **Witnesses:**
+     - Your surrogate and alternate surrogate cannot sign as witnesses
+     - Witnesses cannot be related to you by blood, marriage, or adoption
+     - Witnesses cannot be entitled to any part of your estate
+     - Witnesses cannot be your doctor or an employee of your health care facility
+  4. **Optional:** Have a Florida Notary notarize the document
+     - The Notary may NOT serve as a witness
+  5. **Make at least four (4) copies**
+  6. **Give** your surrogate and alternate a copy
+  7. **Give** a copy to your primary doctor
+  8. **Keep** your original with important documents (birth certificate, life insurance, passport)
+
+  ${ completion_exit_message }
+attachments:
+  - name: Health Care Surrogate Designation
+    filename: health_care_surrogate_${ user.name.last }
+    valid formats:
+      - pdf
+      - docx
+    docx template file: health_surrogate_7.docx
+buttons:
+  - Exit: exit
+    url: ${ completion_exit_url }
+  - Restart: restart

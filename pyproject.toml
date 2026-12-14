@@ -1,0 +1,27 @@
+[build-system]
+requires = [
+    "setuptools>=80.9.0",
+]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "docassemble.FloridaHealthcareSurrogate"
+version = "1.0.0"
+description = "This tool helps users name who may enter their Florida home and handle their belongings if they become incapacitated or die."
+readme = "README.md"
+authors = [
+    { name = "Jenny Haggard", email = "sayhello@floridajustice4alltoolkit.com" },
+]
+dependencies = []
+license = "MIT"
+license-files = [
+    "LICENSE",
+]
+
+[project.urls]
+Homepage = "https://docassemble.org"
+
+[tool.setuptools.packages.find]
+where = [
+    ".",
+]
